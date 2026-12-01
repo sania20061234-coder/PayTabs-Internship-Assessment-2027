@@ -22,22 +22,32 @@ public class TransactionService {
 
     private final CardRepository cardRepository;
     private final TransactionRepository transactionRepository;
+    private final CardEncryptionService cardEncryptionService;
 
-    public TransactionService(CardRepository cardRepository,
-                              TransactionRepository transactionRepository) {
+    public TransactionService(
+            CardRepository cardRepository,
+            TransactionRepository transactionRepository,
+            CardEncryptionService cardEncryptionService) {
+
         this.cardRepository = cardRepository;
         this.transactionRepository = transactionRepository;
+        this.cardEncryptionService = cardEncryptionService;
     }
 
     @PostConstruct
     public void initialize() {
-        if (!cardRepository.existsById("4111111111111111")) {
+        String cardNumber = "4111111111111111";
+        String cardHash = cardEncryptionService.hashCardNumber(cardNumber);
+
+        if (!cardRepository.existsById(cardHash)) {
             CardEntity card = new CardEntity(
-                    "4111111111111111",
+                    cardHash,
+                    cardEncryptionService.encryptCardNumber(cardNumber),
                     "customer",
                     hashPin("1234"),
                     10000.0
             );
+
             cardRepository.save(card);
         }
     }
@@ -45,8 +55,11 @@ public class TransactionService {
     public String hashPin(String pin) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(pin.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = digest.digest(
+                    pin.getBytes(StandardCharsets.UTF_8)
+            );
             return HexFormat.of().formatHex(hash);
+
         } catch (Exception e) {
             throw new RuntimeException("PIN hashing failed", e);
         }
@@ -64,6 +77,7 @@ public class TransactionService {
                 request.getPin().isBlank() ||
                 request.getType() == null ||
                 request.getType().isBlank()) {
+
             return decline(response, "Missing required fields");
         }
 
@@ -72,7 +86,7 @@ public class TransactionService {
         String type = request.getType().toLowerCase();
         double amount = request.getAmount();
 
-        if (amount <= 0) {
+        if (!Double.isFinite(amount) || amount <= 0) {
             return decline(response, "Amount must be greater than zero");
         }
 
@@ -84,7 +98,9 @@ public class TransactionService {
             return decline(response, "Card range not supported");
         }
 
-        CardEntity card = cardRepository.findById(cardNumber).orElse(null);
+        String cardHash = cardEncryptionService.hashCardNumber(cardNumber);
+
+        CardEntity card = cardRepository.findById(cardHash).orElse(null);
 
         if (card == null) {
             return decline(response, "Invalid card");
@@ -98,7 +114,9 @@ public class TransactionService {
             if (card.getBalance() < amount) {
                 return decline(response, "Insufficient balance");
             }
+
             card.setBalance(card.getBalance() - amount);
+
         } else {
             card.setBalance(card.getBalance() + amount);
         }
@@ -126,8 +144,10 @@ public class TransactionService {
 
     private Map<String, Object> decline(
             Map<String, Object> response, String message) {
+
         response.put("status", "DECLINED");
         response.put("message", message);
+
         return response;
     }
 
@@ -147,7 +167,7 @@ public class TransactionService {
     public double getCustomerBalance(String username) {
         return cardRepository.findAll().stream()
                 .filter(card -> card.getCustomerUsername().equals(username))
-                .mapToDouble(CardEntity::getBalance)
+                .mapToDouble(Card -> Card.getBalance())
                 .sum();
     }
 }

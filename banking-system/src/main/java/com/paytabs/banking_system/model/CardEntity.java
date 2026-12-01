@@ -10,7 +10,11 @@ import jakarta.persistence.Table;
 public class CardEntity {
 
     @Id
-    private String cardNumber;
+    @Column(name = "card_number_hash", nullable = false, length = 64)
+    private String cardNumberHash;
+
+    @Column(name = "encrypted_card_number", nullable = false, length = 512)
+    private String encryptedCardNumber;
 
     @Column(nullable = false)
     private String customerUsername;
@@ -24,16 +28,21 @@ public class CardEntity {
     public CardEntity() {
     }
 
-    public CardEntity(String cardNumber, String customerUsername,
-                      String pinHash, double balance) {
-        this.cardNumber = cardNumber;
+    public CardEntity(String cardNumberHash, String encryptedCardNumber,
+                      String customerUsername, String pinHash, double balance) {
+        this.cardNumberHash = cardNumberHash;
+        this.encryptedCardNumber = encryptedCardNumber;
         this.customerUsername = customerUsername;
         this.pinHash = pinHash;
         this.balance = balance;
     }
 
-    public String getCardNumber() {
-        return cardNumber;
+    public String getCardNumberHash() {
+        return cardNumberHash;
+    }
+
+    public String getEncryptedCardNumber() {
+        return encryptedCardNumber;
     }
 
     public String getCustomerUsername() {
